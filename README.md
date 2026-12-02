@@ -4,7 +4,7 @@ AI/ML Specialisation Capstone Project (Project 9, FinTech / Risk Analytics).
 
 An end-to-end fraud detection pipeline: it predicts the **probability that a card transaction is fraudulent**, evaluates models with metrics suited to highly imbalanced data, and serves predictions through a **FastAPI scoring API**.
 
-> **Status:** in progress. Environment setup and data access are complete. Sections marked *(planned)* are still being built.
+> **Status:** in progress. Environment setup, data access and **Phase 1** of the notebook (data validation, EDA, preprocessing and splits) are complete. Sections marked *(planned)* are still being built.
 
 ---
 
