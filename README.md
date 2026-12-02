@@ -4,7 +4,7 @@ AI/ML Specialisation Capstone Project (Project 9, FinTech / Risk Analytics).
 
 An end-to-end fraud detection pipeline: it predicts the **probability that a card transaction is fraudulent**, evaluates models with metrics suited to highly imbalanced data, and serves predictions through a **FastAPI scoring API**.
 
-> **Status:** in progress. Environment setup, data access and **Phases 1-2** of the notebook (data validation, EDA, preprocessing, splits, and baseline models with imbalance handling) are complete. Sections marked *(planned)* are still being built.
+> **Status:** in progress. Environment setup, data access and **Phases 1-3** of the notebook (data validation, EDA, preprocessing, baseline models, MLP neural network with tuning, and XGBoost comparison) are complete. Sections marked *(planned)* are still being built.
 
 ---
 
@@ -31,7 +31,7 @@ Financial institutions need to detect fraudulent card transactions quickly while
 ## 3. Project Structure
 
 ```
-capstoneProject/
+root/
 ├── Credit_Card_Fraud_Detection.ipynb   # main notebook: EDA, preprocessing, modelling, evaluation
 ├── data/
 │   └── creditcard.csv                  # dataset (not committed; see "Get the data")
