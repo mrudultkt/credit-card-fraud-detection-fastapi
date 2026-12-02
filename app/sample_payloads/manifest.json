@@ -1,0 +1,47 @@
+[
+  {
+    "file": "01_genuine_low_risk.json",
+    "title": "Genuine transaction, low risk",
+    "description": "A typical genuine purchase. Correctly scored as Low risk.",
+    "actual_label": "Genuine",
+    "amount": 15.21,
+    "expected_probability": 1.1e-05,
+    "expected_risk_tier": "Low"
+  },
+  {
+    "file": "02_fraud_high_risk.json",
+    "title": "Fraud, high risk",
+    "description": "A fraud the model is very confident about. Correctly sent for priority review.",
+    "actual_label": "Fraud",
+    "amount": 112.33,
+    "expected_probability": 0.9954,
+    "expected_risk_tier": "High"
+  },
+  {
+    "file": "03_fraud_medium_risk.json",
+    "title": "Fraud, medium risk (borderline)",
+    "description": "A borderline fraud with mixed signals. Below the alert threshold, but caught by the Medium review queue.",
+    "actual_label": "Fraud",
+    "amount": 18.0,
+    "expected_probability": 0.375726,
+    "expected_risk_tier": "Medium"
+  },
+  {
+    "file": "04_failure_missed_fraud.json",
+    "title": "FAILURE CASE: missed fraud",
+    "description": "A real fraud that looks completely genuine to the model and is scored Low risk. Known failure case.",
+    "actual_label": "Fraud",
+    "amount": 1096.99,
+    "expected_probability": 0.000338,
+    "expected_risk_tier": "Low"
+  },
+  {
+    "file": "05_failure_false_alarm.json",
+    "title": "FAILURE CASE: false alarm",
+    "description": "A genuine transaction with fraud-like features, scored High risk. Known failure case.",
+    "actual_label": "Genuine",
+    "amount": 109.9,
+    "expected_probability": 0.977911,
+    "expected_risk_tier": "High"
+  }
+]

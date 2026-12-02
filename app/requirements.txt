@@ -1,0 +1,6 @@
+# Scoring API only (used by docker/api.Dockerfile). The API needs neither scikit-learn nor TensorFlow.
+fastapi==0.165.0
+uvicorn==0.55.0
+pydantic==2.14.4
+numpy==2.5.5
+xgboost-cpu==3.4.1

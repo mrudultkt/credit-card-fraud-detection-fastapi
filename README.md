@@ -2,9 +2,15 @@
 
 AI/ML Specialisation Capstone Project (Project 9, FinTech / Risk Analytics).
 
-An end-to-end fraud detection pipeline: it predicts the **probability that a card transaction is fraudulent**, evaluates models with metrics suited to highly imbalanced data, and serves predictions through a **FastAPI scoring API**.
+An end-to-end fraud detection pipeline: it predicts the **probability that a card transaction is fraudulent**, evaluates models with metrics suited to highly imbalanced data, and serves predictions through a **FastAPI scoring API** with a **Streamlit dashboard** for fraud analysts. Both run in **Docker**.
 
-> **Status:** in progress. Environment setup, data access and **Phases 1-4** of the notebook (data validation, EDA, preprocessing, baseline models, MLP neural network with tuning, XGBoost comparison, threshold selection and final test-set evaluation) are complete. The scoring API (Phase 5) is still being built.
+**Quick start** (after cloning, with Docker installed):
+
+```bash
+docker compose up --build
+# API docs:  http://localhost:8000/docs
+# Dashboard: http://localhost:8501
+```
 
 ---
 
@@ -32,15 +38,34 @@ Financial institutions need to detect fraudulent card transactions quickly while
 
 ```
 root/
-├── Credit_Card_Fraud_Detection.ipynb   # main notebook: EDA, preprocessing, modelling, evaluation
+├── Credit_Card_Fraud_Detection.ipynb   # main notebook: EDA, modelling, evaluation, deployment artifacts
 ├── data/
-│   └── creditcard.csv                  # dataset (not committed; see "Get the data")
+│   └── creditcard.csv                  # dataset (not committed; see "Get the Data")
 ├── scripts/
 │   └── download_data.py                # reproducible download and validation of the dataset
-├── models/                             # (planned) trained model, scaler and decision threshold
-├── reports/                            # (planned) figures and evaluation report
-├── app/                                # (planned) FastAPI scoring API and sample JSON payloads
-├── requirements.txt                    # pinned Python dependencies
+├── models/
+│   ├── xgb_model.json                  # trained XGBoost model (native JSON format)
+│   └── model_config.json               # features, scaler statistics, thresholds, metrics, intended use
+├── reports/
+│   ├── experiment_log.csv              # all 30 training experiments with configurations and metrics
+│   ├── test_metrics_xgboost.csv        # final test-set metrics with 95% confidence intervals
+│   └── test_metrics_all_models.csv     # test-set metrics of the three advanced models
+├── app/                                # FastAPI scoring service
+│   ├── main.py                         # endpoints: /health, /model-info, /predict, /predict/batch
+│   ├── model.py                        # loads the artifacts; preprocessing, scoring, explanations
+│   ├── schemas.py                      # request/response validation (Pydantic)
+│   ├── requirements.txt                # API-only dependencies (used by Docker)
+│   └── sample_payloads/                # sample transactions with known outcomes (incl. failure cases)
+├── dashboard/
+│   ├── streamlit_app.py                # analyst dashboard (calls the API)
+│   └── requirements.txt                # dashboard-only dependencies (used by Docker)
+├── docker/
+│   ├── api.Dockerfile
+│   └── dashboard.Dockerfile
+├── docker-compose.yml                  # runs the API and the dashboard together
+├── tests/
+│   └── test_api.py                     # automated API tests (pytest)
+├── requirements.txt                    # full pinned development environment
 └── README.md
 ```
 
@@ -92,11 +117,127 @@ Open `Credit_Card_Fraud_Detection.ipynb` in Jupyter, VS Code or PyCharm, select 
 7. **Threshold selection** on the validation set using the score distribution and a cost-sensitivity analysis: alert threshold 0.5 (High risk) and review threshold 0.01 (Medium risk).
 8. **Evaluation:** a single final evaluation on the holdout test set covering precision, recall, F1, PR-AUC, ROC-AUC (all with bootstrap confidence intervals), the confusion matrix, false-positive cost, segment-wise performance, error analysis with feature contributions, and inference latency.
 
-## 8. Scoring API *(planned)*
+## 8. Scoring API (FastAPI)
 
-A FastAPI service will load the saved model without retraining, accept a transaction as JSON, and return the fraud probability, a risk level and a "review recommended" flag. Run instructions, sample payloads (at least three sample predictions and one known failure case) and example responses will be added here.
+The API loads the saved model from `models/` at start-up. It never retrains. All preprocessing (hour-of-day features, log amount, scaling) happens inside the API, so clients send transactions in the original dataset format.
 
-## 9. Results
+**Run locally:**
+
+```bash
+source .venv/bin/activate
+uvicorn app.main:app --port 8000
+```
+
+Interactive documentation: **http://localhost:8000/docs**
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/health` | GET | Liveness check: service up, model loaded |
+| `/model-info` | GET | Model version, features, thresholds, test metrics, intended use and limitations |
+| `/predict` | POST | Score one transaction |
+| `/predict/batch` | POST | Score up to 1,000 transactions: `{"transactions": [ ... ]}` |
+
+**Input:** one JSON object with `Time` (seconds; only the hour of day is used), `V1` to `V28`, and `Amount` (≥ 0). Invalid input (a missing field, a negative amount, text instead of a number, or an unknown field) is rejected with HTTP **422**.
+
+**Example request and response:**
+
+```bash
+curl -X POST http://localhost:8000/predict \
+     -H "Content-Type: application/json" \
+     -d @app/sample_payloads/02_fraud_high_risk.json
+```
+
+```json
+{
+  "fraud_probability": 0.9954,
+  "risk_tier": "High",
+  "review_recommended": true,
+  "recommended_action": "Priority review by a fraud analyst",
+  "top_factors": [
+    {"feature": "V14", "contribution": 5.2729, "direction": "towards fraud"},
+    {"feature": "V10", "contribution": 1.7415, "direction": "towards fraud"},
+    {"feature": "V12", "contribution": 1.3436, "direction": "towards fraud"},
+    ...
+  ],
+  "model_version": "1.0.0",
+  "latency_ms": 0.6,
+  "notice": "Decision support only: a High or Medium risk tier is a recommendation for human review, not a reason to block a card or decline a payment automatically."
+}
+```
+
+`top_factors` are exact SHAP contributions from XGBoost (in log-odds): they show which features pushed the score towards fraud or towards genuine.
+
+**Risk tiers:**
+
+| Tier | Fraud probability | Action |
+|---|---|---|
+| High | ≥ 0.5 | Priority review by an analyst |
+| Medium | 0.01 to 0.5 | Lower-priority review queue |
+| Low | < 0.01 | No action |
+
+**Sample predictions** (`app/sample_payloads/`, real test-set transactions):
+
+| File | Actual | Probability | Risk tier | Outcome |
+|---|---|---:|---|---|
+| `01_genuine_low_risk.json` | Genuine (€15.21) | 0.00001 | Low | Correct |
+| `02_fraud_high_risk.json` | Fraud (€112.33) | 0.9954 | High | Correct |
+| `03_fraud_medium_risk.json` | Fraud (€18.00) | 0.3757 | Medium | Correct (caught by the review queue) |
+| `04_failure_missed_fraud.json` | Fraud (€1,096.99) | 0.0003 | Low | **Known failure: missed fraud** |
+| `05_failure_false_alarm.json` | Genuine (€109.90) | 0.9779 | High | **Known failure: false alarm** |
+
+The missed fraud looks completely genuine to the model: its strongest features (V12 and V14) push the score *towards* genuine. `batch_example.json` contains all five transactions for `/predict/batch`, and `manifest.json` records their known outcomes.
+
+**Latency:** about 1.6 ms median and 2.3 ms 99th percentile per `/predict` request over real HTTP on a laptop (Apple Silicon CPU).
+
+## 9. Analyst Dashboard (Streamlit)
+
+The dashboard is an interface for fraud analysts. It calls the scoring API, so start the API first.
+
+```bash
+source .venv/bin/activate
+uvicorn app.main:app --port 8000          # terminal 1
+streamlit run dashboard/streamlit_app.py  # terminal 2  ->  http://localhost:8501
+```
+
+- **Score a transaction:** pick a sample (including the failure cases) or edit the JSON, then see the probability, the risk tier, the recommended action and a chart of the features behind the score.
+- **Batch scoring:** upload a CSV (`Time`, `V1` to `V28`, `Amount`, and optionally `Class`), see the tier counts and the highest-risk transactions, compare with the true labels if `Class` is present, and download the results.
+- **About the model:** thresholds, test-set performance, intended use and limitations.
+
+Set `API_URL` to use an API at a different address (default `http://localhost:8000`).
+
+## 10. Docker
+
+Both services are containerised. The API image contains only the API code, the model artifacts and their dependencies: no TensorFlow, no scikit-learn and no data.
+
+```bash
+docker compose up --build        # build and start both services
+docker compose down              # stop them
+```
+
+| Service | Image | Address |
+|---|---|---|
+| `api` | `fraud-scoring-api:1.0.0` (python:3.12-slim) | http://localhost:8000/docs |
+| `dashboard` | `fraud-dashboard:1.0.0` (python:3.12-slim) | http://localhost:8501 |
+
+Both containers run as a non-root user and have health checks. The dashboard starts only once the API reports healthy, and reaches it at `http://api:8000` on the Compose network.
+
+To run only the API container:
+
+```bash
+docker build -f docker/api.Dockerfile -t fraud-scoring-api:1.0.0 .
+docker run -p 8000:8000 fraud-scoring-api:1.0.0
+```
+
+## 11. Tests
+
+```bash
+source .venv/bin/activate
+pytest -q
+```
+
+16 automated tests check the health and model-info endpoints, check that every sample payload returns the probability and risk tier recorded in the notebook, check batch scoring, and check that invalid input is rejected.
+
+## 12. Results
 
 **Model comparison (validation set, 71 frauds):**
 
@@ -119,10 +260,10 @@ A FastAPI service will load the saved model without retraining, accept a transac
 
 - The model caught 52 of the 71 frauds and raised 2 false alarms among 42,488 genuine transactions. The High and Medium risk tiers together cover 86% of frauds.
 - About 78% of the fraud value was caught. Under the assumed costs, the total cost of errors fell by 77%.
-- Latency is about 1.8 ms per transaction (median, full preprocessing and model, on a laptop CPU).
+- Latency is about 2.1 ms per transaction for the notebook pipeline (median), and about 1.6 ms per request through the HTTP API, whose NumPy-only preprocessing is lighter than the pandas pipeline in the notebook.
 - **Verdict:** the model is usable as a **decision-support tool for fraud analysts**, with human review before any action.
 
-## 10. Limitations and Responsible Use
+## 13. Limitations and Responsible Use
 
 - **About 1 in 4 frauds is missed** at the High tier. Ten test frauds look completely genuine in this feature space; catching them would need cardholder history, merchant and device data that this dataset does not contain.
 - **Few frauds for evaluation:** with only 71 test frauds, all metrics have wide confidence intervals. Recall was 10 points lower on the test set than on the validation set.
