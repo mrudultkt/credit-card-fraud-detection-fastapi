@@ -1,0 +1,17 @@
+# Dataset (150 MB, re-download with: python scripts/download_data.py)
+data/*.csv
+data/*.zip
+
+# Credentials
+kaggle.json
+.env
+
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+
+# OS / IDE
+.DS_Store
+.idea/
